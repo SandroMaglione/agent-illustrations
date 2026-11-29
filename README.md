@@ -2,22 +2,32 @@
 
 **AI can't draw for you. It can help you see your own drawing.**
 
-![The review page: your picture, pins on what to check, and a verdict for every measurement](gallery/critic/page.jpg)
+Tools for illustrators who paint anime-style characters, built with AI coding agents. The main one is a **critic**: give it a picture you are working on, at any stage from sketch to render, and it shows you on the picture what to look at. Where the eye goes, whether your values hold up, where your colours sit. Every point gets a plain verdict, and a fix when something needs work.
 
-Save from CLIP STUDIO PAINT, or export a `.png` / `.jpg`. Get a review page:
+![The review page: your picture, pins on what to check, and a verdict for every measurement](gallery/critic/page.jpg)
 
 | Where the eye goes | Your values | Where each colour sits |
 |:---:|:---:|:---:|
 | ![Eye path and focus](gallery/critic/eye.jpg) | ![Original against the 3-value map](gallery/critic/values.jpg) | ![One main colour lit up](gallery/critic/colours.jpg) |
+| The path the eye follows, A to D, and the focus box on the face. The face should come first. | Drag the slider: your picture against just dark, mid and light. If the big shapes vanish, the values need work. | Hover a colour: the picture lights up where it dominates. One main family with small accents reads cleanest. |
 
-```sh
-pnpm install
-node scripts/critic.ts my-drawing.clip --no-ai
-```
+## How to use it
 
-Then open `_review/my-drawing.clip/review.html`. No account, no upload, nothing written to your file. More: [`src/critic/README.md`](src/critic/README.md).
+1. **Save your drawing** as a `.clip` in CLIP STUDIO PAINT, or export a `.png` or `.jpg`.
+2. **Run the critic** on it:
+   ```sh
+   pnpm install
+   node scripts/critic.ts my-drawing.clip --no-ai
+   ```
+3. **Open** `_review/my-drawing.clip/review.html` in your browser. Click a pin or a suggestion to zoom to it. Each measurement has a dot: green is good, amber is worth a check, red is a problem.
 
-**Learn to render:** [step-by-step guides](docs/guides/README.md) · [1. Maren](docs/guides/maren.md) · [2. Visor](docs/guides/visor.md)
+It runs on your computer: no account, no upload, and your file is never changed. To see the pins while you paint, place `ai_redline.png` in CLIP STUDIO PAINT as a file object. Setup, every option and what each check gets wrong: [`src/critic/README.md`](src/critic/README.md).
+
+## What's in here
+
+- **[The critic](src/critic/README.md):** the review tool above.
+- **[Rendering guides](docs/guides/README.md):** how a character is rendered, step by step with pictures. [1. Maren](docs/guides/maren.md) · [2. Visor](docs/guides/visor.md)
+- **[Rendering by code](#rendering-by-code):** the experiment behind it all. AI agents coloured finished line art by rule, which worked. They also tried to draw from scratch eleven times, which did not ([`docs/drawing/`](docs/drawing/README.md)). What they do well is look, measure and explain, which is what the critic does.
 
 <details>
 <summary><b>Using it from another agent</b> (Codex, Gemini CLI, Cursor, Claude Code)</summary>
@@ -32,13 +42,6 @@ node scripts/critic.ts <file.png|.jpg|.clip> --no-ai   # offline, a few seconds
 - **Errors** print `critic: <message>` and exit with code 2. The input is never written.
 - **AI critique:** an agent with vision can read `views/` and `crops/` itself, or the tool asks a model: Claude by default (`ANTHROPIC_API_KEY`), or any OpenAI-compatible endpoint (`API_BASE_URL`, `API_KEY`, `MODEL`).
 - **Flags:** `--focus x,y,w,h` (recommended: the face finder can miss pale skin), `--stage sketch|lineart|flats|render`, `--watch <dir>`, `--mask <png>`. A transparent PNG gives the best silhouette.
-
-</details>
-
-<details>
-<summary><b>Why</b></summary>
-
-This repository tried to make AI draw. Colouring finished line art by rule worked. Eleven attempts at open drawing (pose, hands, hair, costume) did not: [`docs/drawing/`](docs/drawing/README.md). What AI does well is look, measure and explain. That is enough to help you learn and refine your own drawings.
 
 </details>
 
