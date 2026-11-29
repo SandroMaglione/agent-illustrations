@@ -1,36 +1,46 @@
 # agent-illustrations
 
-Current AI models cannot draw or render at the level of a strong illustrator, and they do not replace the artist's hand. The experiments in this repository show that boundary clearly: code and agents can colour finished line art by rule, but eleven attempts at open drawing (pose, hands, hair and costume) produced nothing the owner approved ([`docs/drawing/`](docs/drawing/README.md)). What AI can do well is look, measure and explain, and that is enough to guide you as you learn to draw and help you refine your own drawings. This repository centres on tools and guides built around that idea: a critic that checks your drawings and builds a redline overlay, step-by-step [rendering guides](docs/guides/README.md) ([1. Maren](docs/guides/maren.md), [2. Visor](docs/guides/visor.md)), and the earlier rendering-by-code experiments that showed what can be measured.
+**AI can't draw for you. It can help you see your own drawing.**
 
-## Critic: review and redline for CLIP STUDIO PAINT
+![The review page: your picture, pins on what to check, and a verdict for every measurement](gallery/critic/page.jpg)
 
-Point the critic at a `.png`, `.jpg` or `.clip` file (or watch a work folder) at any stage from sketch to render. It writes `_review/<filename>/review.html`, an offline review page with numbered pins linked to measured verdicts, and `ai_redline.png`, a transparent overlay you place once in CLIP STUDIO PAINT as a file object and refresh with a shortcut key. The core checks are deterministic and run locally without a network: perceptual greyscale, a 3-value map, muddy mid-tones, saturation heatmap and palette, silhouette, lean and balance, flip and squint, eye flow against the focus, full-resolution focal crops, and optional pose metrics. An optional stage-aware AI critique can sit on top, using Claude or any local or cloud vision model.
+Save from CLIP STUDIO PAINT, or export a `.png` / `.jpg`. Get a review page:
 
-```sh
-node scripts/critic.ts art.clip --stage flats --no-ai
-API_BASE_URL=http://localhost:11434/v1 MODEL=qwen2.5vl:7b node scripts/critic.ts --watch ~/Pictures/wip --stage sketch
-```
-
-![Critic on Visor: the redline, 3-value map, silhouette, saturation, squint and flip](gallery/critic.jpg)
-
-Install, options, the CLIP STUDIO PAINT setup, every check and what it gets wrong: [`src/critic/README.md`](src/critic/README.md).
-
-## Using the critic with other agents
-
-The critic is a Node CLI with no GUI, so Codex, Gemini CLI, Cursor, Claude Code, or any agent that can run shell commands can run it directly. It requires Node 22.18 or later and `pnpm install`; with `--no-ai` it runs offline and deterministically in a few seconds per picture, never writes to the input file (`.clip` is read only), and on error prints `critic: <message>` and exits with code 2.
+| Where the eye goes | Your values | Where each colour sits |
+|:---:|:---:|:---:|
+| ![Eye path and focus](gallery/critic/eye.jpg) | ![Original against the 3-value map](gallery/critic/values.jpg) | ![One main colour lit up](gallery/critic/colours.jpg) |
 
 ```sh
-node scripts/critic.ts <file.png|.jpg|.clip> --no-ai
+pnpm install
+node scripts/critic.ts my-drawing.clip --no-ai
 ```
 
-- **Outputs** (written to `_review/<filename>/` next to the input):
-  - `findings.json`: a list of findings, each with `label` (such as `M1`), `severity` (`major`, `minor` or `note`), `title`, `detail`, `fix`, `evidence`, and a `region` in canvas pixels when located.
-  - `metrics.json`: every measured number.
-  - `review.html` and `ai_redline.png`: the review page and transparent overlay.
-  - `views/*.png`: greyscale, 3-value, saturation, palette, silhouette, flip, squint, mud and attention views.
-  - `crops/*.png`: full-resolution close-ups of the focus and the strongest competing spots.
-- **Vision and AI critique:** an agent with vision can read `views/*.png` and `crops/*.png` and write its own critique. The tool can also ask a model itself: Claude by default (`ANTHROPIC_API_KEY`), or any OpenAI-compatible endpoint with `API_BASE_URL`, `API_KEY` and `MODEL` (also `--provider`, `--model`, `--api-base`).
-- **Useful flags:** `--focus x,y,w,h` in canvas pixels (recommended, since the automatic face finder can miss very pale skin or pick a small sticker), `--stage sketch|lineart|flats|render`, `--watch <dir>`, and `--mask <png>`. A PNG exported with a transparent background gives the most accurate silhouette.
+Then open `_review/my-drawing.clip/review.html`. No account, no upload, nothing written to your file. More: [`src/critic/README.md`](src/critic/README.md).
+
+**Learn to render:** [step-by-step guides](docs/guides/README.md) · [1. Maren](docs/guides/maren.md) · [2. Visor](docs/guides/visor.md)
+
+<details>
+<summary><b>Using it from another agent</b> (Codex, Gemini CLI, Cursor, Claude Code)</summary>
+
+It is a Node CLI (Node 22.18+). Any agent that runs shell commands can use it.
+
+```sh
+node scripts/critic.ts <file.png|.jpg|.clip> --no-ai   # offline, a few seconds
+```
+
+- **Outputs** in `_review/<filename>/`: `findings.json` (each finding: `label`, `severity` major/minor/note, `title`, `detail`, `fix`, `evidence`, `region` in canvas px), `metrics.json`, `review.html`, `ai_redline.png`, `views/*.png`, `crops/*.png`.
+- **Errors** print `critic: <message>` and exit with code 2. The input is never written.
+- **AI critique:** an agent with vision can read `views/` and `crops/` itself, or the tool asks a model: Claude by default (`ANTHROPIC_API_KEY`), or any OpenAI-compatible endpoint (`API_BASE_URL`, `API_KEY`, `MODEL`).
+- **Flags:** `--focus x,y,w,h` (recommended: the face finder can miss pale skin), `--stage sketch|lineart|flats|render`, `--watch <dir>`, `--mask <png>`. A transparent PNG gives the best silhouette.
+
+</details>
+
+<details>
+<summary><b>Why</b></summary>
+
+This repository tried to make AI draw. Colouring finished line art by rule worked. Eleven attempts at open drawing (pose, hands, hair, costume) did not: [`docs/drawing/`](docs/drawing/README.md). What AI does well is look, measure and explain. That is enough to help you learn and refine your own drawings.
+
+</details>
 
 ---
 
