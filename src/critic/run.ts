@@ -115,7 +115,7 @@ export const analyze = async (path: string, o: Options): Promise<Result> => {
     axis: sil.metrics.reliable && sil.metrics.box && !sil.metrics.cropped.top && !sil.metrics.cropped.bottom ? { x: sil.metrics.centroid.x * toCanvas, y: sil.metrics.centroid.y * toCanvas, tilt: sil.metrics.axisTilt, length: sil.metrics.box.h * toCanvas } : null,
   }
 
-  const views: Record<string, Img> = { grey: val.grey, notan: val.notan, saturation: sat.heatmap, palette: sat.map, silhouette: sil.image, flip: sq.flipped, squint: sq.blurred, mud: val.mud, saliency: foc.saliency }
+  const views: Record<string, Img> = { grey: val.grey, notan: val.notan, saturation: sat.heatmap, palette: sat.map, "palette-areas": sat.areas, silhouette: sil.image, flip: sq.flipped, squint: sq.blurred, mud: val.mud, saliency: foc.saliency }
   if (po.overlay) views.pose = po.overlay
   const out = resolve(o.out ?? reviewDir(path)), input = resolve(path)
   rmSync(join(out, "crops"), { recursive: true, force: true })

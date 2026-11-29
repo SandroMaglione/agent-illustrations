@@ -15,7 +15,7 @@ export type SatMetrics = { meanSat: number; p95Sat: number; hotShare: number; ho
 /** Colourfulness of a pixel: HSV S times V, so a saturated dark counts for little. */
 const loud = (P: Planes, i: number): number => P.S[i]! * Math.min(1, P.V[i]! * 1.25)
 
-export const saturation = (P: Planes, fg: Uint8Array | null): { metrics: SatMetrics; heatmap: Img; map: Img; findings: Array<Finding> } => {
+export const saturation = (P: Planes, fg: Uint8Array | null): { metrics: SatMetrics; heatmap: Img; map: Img; areas: Img; findings: Array<Finding> } => {
   const n = P.w * P.h, use = fg ?? new Uint8Array(n).fill(1), hot = new Uint8Array(n), out = new Uint8Array(n * 4)
   let sum = 0, cnt = 0, hotN = 0
   const vals: Array<number> = []
@@ -36,7 +36,8 @@ export const saturation = (P: Planes, fg: Uint8Array | null): { metrics: SatMetr
   const findings: Array<Finding> = []
   if (metrics.hotShare > LIMITS.hot.minor)
     findings.push({ source: "measure", check: "saturation", severity: metrics.hotShare > LIMITS.hot.major ? "major" : "minor", title: "Too much of the figure is at full saturation", detail: `${Math.round(metrics.hotShare * 100)}% of the ${metrics.over} is highly saturated. When everything is loud nothing is: the focal point loses its pull and the colours vibrate.`, fix: "Keep full saturation for the focal area and one accent; pull the rest down with a Hue/Saturation/Luminosity correction layer clipped to the costume folders (Saturation -15 to -30), or desaturate the big flats themselves.", evidence: `hot share ${Math.round(metrics.hotShare * 100)}%, mean S·V ${metrics.meanSat.toFixed(2)}` })
-  return { metrics, heatmap: { w: P.w, h: P.h, rgba: out }, map: paletteMap(P, use, metrics.palette), findings }
+  const map = paletteMap(P, use, metrics.palette)
+  return { metrics, heatmap: { w: P.w, h: P.h, rgba: out }, map, areas: paletteAreas(map, metrics.palette), findings }
 }
 
 /** k-means++ in OKLab on a fixed sample, k clusters, seeded: the same file always gives the same palette. */
@@ -85,4 +86,52 @@ export const paletteMap = (P: Planes, use: Uint8Array, pal: Array<Swatch>): Img 
     const c = rgb[b]!; rgba[i * 4] = c[0]!; rgba[i * 4 + 1] = c[1]!; rgba[i * 4 + 2] = c[2]!; rgba[i * 4 + 3] = 255
   }
   return { w: P.w, h: P.h, rgba }
+}
+
+/** Box blur by running sums (O(n) whatever the radius), horizontal then vertical, edges clamped. */
+const boxBlur = (src: Float32Array, w: number, h: number, r: number): Float32Array => {
+  const tmp = new Float32Array(w * h), out = new Float32Array(w * h), d = 2 * r + 1
+  for (let y = 0; y < h; y++) {
+    const o = y * w
+    let s = 0
+    for (let j = -r; j <= r; j++) s += src[o + Math.max(0, Math.min(w - 1, j))]!
+    for (let x = 0; x < w; x++) { tmp[o + x] = s / d; s += src[o + Math.min(w - 1, x + r + 1)]! - src[o + Math.max(0, x - r)]! }
+  }
+  for (let x = 0; x < w; x++) {
+    let s = 0
+    for (let j = -r; j <= r; j++) s += tmp[Math.max(0, Math.min(h - 1, j)) * w + x]!
+    for (let y = 0; y < h; y++) { out[y * w + x] = s / d; s += tmp[Math.min(h - 1, y + r + 1) * w + x]! - tmp[Math.max(0, y - r) * w + x]! }
+  }
+  return out
+}
+
+/**
+ * The palette map as broad areas, for "where does this colour sit": each pixel takes the colour that dominates its
+ * neighbourhood (about 1.2% of the picture's long side), and islands under 0.15% of the measured area are dropped.
+ * Colours are the swatches' exact hex values, like the palette map; dropped and unmeasured pixels are transparent.
+ */
+export const paletteAreas = (map: Img, pal: Array<Swatch>): Img => {
+  const { w, h } = map, n = w * h, k = pal.length, rgba = new Uint8Array(n * 4)
+  if (!k) return { w, h, rgba }
+  const rgb = pal.map((s) => [1, 3, 5].map((o) => parseInt(s.hex.slice(o, o + 2), 16)))
+  const index = new Map(rgb.map((c, i) => [(c[0]! << 16) | (c[1]! << 8) | c[2]!, i]))
+  const cls = new Int8Array(n).fill(-1)
+  let measured = 0
+  for (let i = 0; i < n; i++) if (map.rgba[i * 4 + 3]) { cls[i] = index.get((map.rgba[i * 4]! << 16) | (map.rgba[i * 4 + 1]! << 8) | map.rgba[i * 4 + 2]!) ?? -1; if (cls[i]! >= 0) measured++ }
+  const r = Math.max(2, Math.round(Math.max(w, h) * 0.012)), best = new Float32Array(n), area = new Int8Array(n).fill(-1)
+  for (let c = 0; c < k; c++) {
+    const m = new Float32Array(n)
+    for (let i = 0; i < n; i++) if (cls[i] === c) m[i] = 1
+    const b = boxBlur(m, w, h, r)
+    for (let i = 0; i < n; i++) if (cls[i]! >= 0 && b[i]! > best[i]!) { best[i] = b[i]!; area[i] = c }
+  }
+  const minArea = Math.max(1, measured * 0.0015)
+  for (let c = 0; c < k; c++) {
+    const m = new Uint8Array(n)
+    for (let i = 0; i < n; i++) if (area[i] === c) m[i] = 1
+    const { labels, comps } = components(m, w, h), keep = new Set(comps.filter((q) => q.area >= minArea).map((q) => q.id))
+    for (let i = 0; i < n; i++) if (m[i] && !keep.has(labels[i]!)) area[i] = -1
+  }
+  for (let i = 0; i < n; i++) { const c = area[i]!; if (c < 0) continue; const col = rgb[c]!; rgba[i * 4] = col[0]!; rgba[i * 4 + 1] = col[1]!; rgba[i * 4 + 2] = col[2]!; rgba[i * 4 + 3] = 255 }
+  return { w, h, rgba }
 }

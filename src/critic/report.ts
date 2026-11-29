@@ -87,6 +87,8 @@ export const report = (r: ReportInput): string => {
     order: r.findings.filter((f) => f.label).map((f) => f.label),
     crops: r.crops.map((c) => ({ name: c.name, ...c.box })),
     guides: r.guides,
+    // broad colour areas for the swatch highlight (views/palette-areas.png); the Palette view itself stays exact
+    areas: r.views["palette-areas"] ? png(r.views["palette-areas"]) : null,
   }
   const ai = r.ai, aiItems = r.findings.filter((f) => f.source === "ai"), mItems = r.findings.filter((f) => f.source !== "ai")
   const summary = !ai ? `<p class="quiet">AI critique off (<code>--no-ai</code>). The measured checks run locally.</p>`
@@ -183,6 +185,16 @@ svg .pin{cursor:pointer}svg .pin circle{stroke:#fff;vector-effect:non-scaling-st
 svg .pin text{fill:#fff;font-weight:650;text-anchor:middle;dominant-baseline:central;font-family:system-ui,sans-serif;pointer-events:none}
 svg .pin.dim{opacity:.3}
 svg .box{fill:none;vector-effect:non-scaling-stroke;stroke-width:1.5}svg .box.hover{stroke-dasharray:5 4}
+svg .veil{fill:#000;fill-opacity:.38;pointer-events:none}
+svg .gh{fill:none;stroke:#000;stroke-opacity:.6;stroke-width:6;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+svg .gl{fill:none;stroke-width:2.75;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+svg .ga{stroke:#000;stroke-opacity:.6;stroke-linejoin:round;paint-order:stroke}
+svg .gd{stroke:#fff;stroke-width:2;vector-effect:non-scaling-stroke}
+svg .gn{fill:#1a1206;font-weight:800;text-anchor:middle;dominant-baseline:central;font-family:system-ui,sans-serif;pointer-events:none}
+svg .gt{font-weight:700;font-family:system-ui,sans-serif;paint-order:stroke;stroke:#000;stroke-opacity:.7;stroke-linejoin:round}
+.stage:has(#legend:not([hidden])) .chip{top:60px}
+.legend{position:absolute;top:16px;left:16px;margin:0;display:flex;gap:16px;align-items:center;padding:7px 14px;border-radius:999px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:12px;color:var(--ink);white-space:nowrap}
+.legend span{display:inline-flex;align-items:center;gap:7px}.legend i{width:18px;height:0;border-top:3px solid}.legend .lf{border-color:#ffa31a}.legend .lc{border-color:#3ee07a;border-top-style:dashed}.legend .la{border-color:#38d6f5}
 svg .shade{fill:#000;fill-opacity:.55;fill-rule:evenodd}svg .guide{fill:none;stroke-width:1.5;vector-effect:non-scaling-stroke}
 /* panel */
 .panel{overflow-y:auto;border-left:1px solid var(--line);padding:36px 28px 40px;scrollbar-width:thin}
@@ -255,6 +267,7 @@ h3{font-size:14px;font-weight:550;margin:2px 0 0;line-height:1.4}
     <span class="tag l" id="tagl" hidden>Original</span><span class="tag r" id="tagr" hidden></span>
   </div>
   <p class="chip" id="chip" hidden><i></i><span></span></p>
+  <p class="legend" id="legend" hidden></p>
   <div class="zoombar" role="group" aria-label="Zoom"><button type="button" id="zout" aria-label="Zoom out" title="Zoom out (−)">−</button><button type="button" id="zpct" title="Fit to screen (0)">100%</button><button type="button" id="zin" aria-label="Zoom in" title="Zoom in (+)">+</button></div>
   <div class="dock">
     <div class="bar" role="tablist" aria-label="View">${tabs}<span class="sep"></span><button type="button" id="compare" aria-pressed="false" title="Split view against the original · C">Compare</button><button type="button" id="guides" aria-pressed="false" title="Eye flow, focus and axis · G">Guides</button></div>
@@ -345,10 +358,31 @@ h3{font-size:14px;font-weight:550;margin:2px 0 0;line-height:1.4}
     svg.setAttribute("viewBox", "0 0 " + D.W + " " + D.H); svg.setAttribute("preserveAspectRatio", "none"); svg.replaceChildren()
     const u = D.W / (art.offsetWidth || D.W) / st.s
     if (st.guides) {
-      const g = D.guides
-      if (g.focus) el("rect", { class: "guide", x: X(g.focus.x, g.focus.w), y: g.focus.y, width: g.focus.w, height: g.focus.h, stroke: "#14c85a", "stroke-dasharray": "6 5" }, svg)
-      if (g.axis) { const a = g.axis.tilt * Math.PI / 180, dx = Math.sin(a) * g.axis.length / 2 * (flip() ? -1 : 1), dy = Math.cos(a) * g.axis.length / 2, cx = X(g.axis.x); el("line", { class: "guide", x1: cx - dx, y1: g.axis.y + dy, x2: cx + dx, y2: g.axis.y - dy, stroke: "#00c8e6" }, svg) }
-      g.flow.forEach((p, i) => { const q = g.flow[i + 1]; if (q) el("line", { class: "guide", x1: X(p.x), y1: p.y, x2: X(q.x), y2: q.y, stroke: "#ff961e", "stroke-dasharray": "2 5" }, svg); el("circle", { class: "guide", cx: X(p.x), cy: p.y, r: 7 * u, stroke: "#ff961e" }, svg); const t = el("text", { x: X(p.x), y: p.y - 14 * u, fill: "#ff961e", "font-size": 12 * u, "text-anchor": "middle", "font-weight": "700" }, svg); t.textContent = String.fromCharCode(65 + i) })
+      // a veil dims the picture, and every guide is drawn twice: a dark halo, then the colour on top,
+      // so it reads on light and dark areas alike
+      const g = D.guides, GC = { flow: "#ffa31a", focus: "#3ee07a", axis: "#38d6f5" }
+      el("rect", { class: "veil", x: 0, y: 0, width: D.W, height: D.H }, svg)
+      const stroke = (tag, a, col, dash) => { el(tag, Object.assign({ class: "gh" }, a), svg); el(tag, Object.assign({ class: "gl", stroke: col }, dash ? { "stroke-dasharray": dash } : {}, a), svg) }
+      const label = (x, y, text, col) => { const t = el("text", { class: "gt", x, y, fill: col, "font-size": 13 * u, "stroke-width": 3.5 * u }, svg); t.textContent = text }
+      if (g.focus) { const fx = X(g.focus.x, g.focus.w); stroke("rect", { x: fx, y: g.focus.y, width: g.focus.w, height: g.focus.h, rx: 6 * u }, GC.focus, "10 7"); label(fx + 6 * u, g.focus.y - 8 * u, "Focus", GC.focus) }
+      if (g.axis) {
+        const a = g.axis.tilt * Math.PI / 180, dx = Math.sin(a) * g.axis.length / 2 * (flip() ? -1 : 1), dy = Math.cos(a) * g.axis.length / 2, cx = X(g.axis.x)
+        stroke("line", { x1: cx, y1: g.axis.y - g.axis.length / 2, x2: cx, y2: g.axis.y + g.axis.length / 2 }, "rgba(255,255,255,.75)", "3 7")
+        stroke("line", { x1: cx - dx, y1: g.axis.y + dy, x2: cx + dx, y2: g.axis.y - dy }, GC.axis)
+        label(cx + dx + 8 * u, g.axis.y - dy, "Axis " + Math.abs(g.axis.tilt).toFixed(0) + "°", GC.axis)
+      }
+      const pts = g.flow.map((p) => ({ x: X(p.x), y: p.y }))
+      pts.forEach((p, i) => {
+        const q = pts[i + 1]; if (!q) return
+        stroke("line", { x1: p.x, y1: p.y, x2: q.x, y2: q.y }, GC.flow)
+        // an arrowhead at 60% of the segment shows the order the eye travels in
+        const len = Math.hypot(q.x - p.x, q.y - p.y) || 1, ux = (q.x - p.x) / len, uy = (q.y - p.y) / len, mx = p.x + (q.x - p.x) * 0.6, my = p.y + (q.y - p.y) * 0.6, s = 11 * u
+        el("path", { class: "ga", fill: GC.flow, "stroke-width": 2 * u, d: "M" + (mx + ux * s) + " " + (my + uy * s) + "L" + (mx - ux * s - uy * s * 0.8) + " " + (my - uy * s + ux * s * 0.8) + "L" + (mx - ux * s + uy * s * 0.8) + " " + (my - uy * s - ux * s * 0.8) + "Z" }, svg)
+      })
+      pts.forEach((p, i) => {
+        el("circle", { class: "gd", cx: p.x, cy: p.y, r: 12 * u, fill: GC.flow }, svg)
+        const t = el("text", { class: "gn", x: p.x, y: p.y, "font-size": 12 * u }, svg); t.textContent = String.fromCharCode(65 + i)
+      })
     }
     const sb = isPoint(st.sel) ? null : boxOf(st.sel), selIsPin = st.sel != null && P[st.sel], color = (k) => (P[k] && P[k].ai ? "var(--ai)" : "var(--m)")
     if (sb) {
@@ -386,7 +420,14 @@ h3{font-size:14px;font-weight:550;margin:2px 0 0;line-height:1.4}
   const pick = (k) => view(k === st.v && k !== "original" ? "original" : k)
   $$(".bar [data-v]").forEach((b) => b.addEventListener("click", () => pick(b.dataset.v)))
   $("#compare").addEventListener("click", () => { st.cmp = !st.cmp; if (st.cmp && st.v === "original") st.v = V.notan ? "notan" : D.views[1].k; apply(false); draw() })
-  $("#guides").addEventListener("click", () => { st.guides = !st.guides; draw() })
+  const legend = () => {
+    const g = D.guides, items = []
+    if (g.flow.length > 1) items.push('<span><i class="lf"></i>Eye path ' + g.flow.map((_, i) => String.fromCharCode(65 + i)).join(" → ") + "</span>")
+    if (g.focus) items.push('<span><i class="lc"></i>Focus</span>')
+    if (g.axis) items.push('<span><i class="la"></i>Main axis</span>')
+    const el2 = $("#legend"); el2.innerHTML = items.join(""); el2.hidden = !st.guides || !items.length
+  }
+  $("#guides").addEventListener("click", () => { st.guides = !st.guides; legend(); draw() })
   $("#zin").addEventListener("click", () => zoomMid(1.5)); $("#zout").addEventListener("click", () => zoomMid(1 / 1.5))
   $("#zpct").addEventListener("click", () => { st.s = 1; st.tx = 0; st.ty = 0; apply(true) })
   $$(".f").forEach((f) => {
@@ -449,7 +490,7 @@ h3{font-size:14px;font-weight:550;margin:2px 0 0;line-height:1.4}
   let hueData = null, hueLock = null, hueSeq = 0
   const loadHue = () => new Promise((ok) => {
     if (hueData || !PV) return ok(hueData)
-    const im = new Image(); im.onload = () => { const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; const x = c.getContext("2d"); x.drawImage(im, 0, 0); hueData = x.getImageData(0, 0, c.width, c.height); ok(hueData) }; im.src = PV.src
+    const im = new Image(); im.onload = () => { const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; const x = c.getContext("2d"); x.drawImage(im, 0, 0); hueData = x.getImageData(0, 0, c.width, c.height); ok(hueData) }; im.src = D.areas || PV.src
   })
   const hue = async (sw) => {
     $$(".strip .sw").forEach((b) => b.classList.toggle("on", !!sw && b === sw))
