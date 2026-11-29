@@ -10,6 +10,7 @@ import type { Img } from "../image.ts"
 import type { Planes } from "../planes.ts"
 import { components, percentile } from "../planes.ts"
 import type { Finding } from "../stages.ts"
+import { LIMITS } from "../limits.ts"
 
 export type ValueMetrics = {
   over: "figure" | "image"
@@ -77,16 +78,16 @@ export const values = (P: Planes, fg: Uint8Array | null): { metrics: ValueMetric
   const findings: Array<Finding> = []
   const r1 = (v: number): string => v.toFixed(0), pc = (v: number): string => `${Math.round(v * 100)}%`
   const ev = `L* p5 ${r1(m.p5)}, p95 ${r1(m.p95)}, range ${r1(m.range)}; mid-tones ${pc(m.midShare)}; groups ${m.groups.map(pc).join(" / ")}`
-  if (m.range < 45 || (m.midShare > 0.62 && m.range < 60))
-    findings.push({ source: "measure", check: "values", severity: m.range < 35 ? "major" : "minor", title: "Values are compressed into the mid-tones", detail: `Most of the ${m.over} sits in a narrow band of lightness, so the 3-value map has no strong darks or lights to hold the shapes and the picture reads flat and muddy at thumbnail size.`, fix: "Push the darkest shadows and the lit planes apart: a Tone curve correction layer clipped over the figure folder (pull the low end down, lift the high end), or a Multiply shadow pass and an Add (Glow) light pass. Check in View > Color Profile > Preview (Greyscale) or with a Fill layer set to Color.", evidence: ev })
-  if (Number.isFinite(minStep) && minStep < 18)
-    findings.push({ source: "measure", check: "values", severity: minStep < 12 ? "major" : "minor", title: "Two value groups are too close", detail: `The mean lightness of neighbouring groups in the 3-value map differ by only ${r1(minStep)} L*. Shapes in those groups merge when the viewer squints.`, fix: "Decide which group each big shape belongs to (light, mid, dark) and move whole shapes, not pixels: Hue/Saturation/Luminosity on the flat layer, or a Tone curve clipped to that part's folder.", evidence: `group means ${means.map(r1).join(" / ")} L*` })
-  if (m.groups.some((g) => g < 0.04))
-    findings.push({ source: "measure", check: "values", severity: "minor", title: `The value plan lacks a ${["dark", "mid", "light"][m.groups.findIndex((g) => g < 0.04)]} group`, detail: "One of the three value groups covers less than 4% of the figure. A strong read usually needs all three, with one clearly dominant.", fix: "Add an accent of the missing value where you want the eye: deepest darks next to the face or the lightest light on the key-lit planes.", evidence: ev })
-  if (m.mudShare > 0.22) {
+  if (m.range < LIMITS.range.minor || (m.midShare > LIMITS.range.flatMid && m.range < LIMITS.range.flatRange))
+    findings.push({ source: "measure", check: "values", severity: m.range < LIMITS.range.major ? "major" : "minor", title: "Values are compressed into the mid-tones", detail: `Most of the ${m.over} sits in a narrow band of lightness, so the 3-value map has no strong darks or lights to hold the shapes and the picture reads flat and muddy at thumbnail size.`, fix: "Push the darkest shadows and the lit planes apart: a Tone curve correction layer clipped over the figure folder (pull the low end down, lift the high end), or a Multiply shadow pass and an Add (Glow) light pass. Check in View > Color Profile > Preview (Greyscale) or with a Fill layer set to Color.", evidence: ev })
+  if (Number.isFinite(minStep) && minStep < LIMITS.step.minor)
+    findings.push({ source: "measure", check: "values", severity: minStep < LIMITS.step.major ? "major" : "minor", title: "Two value groups are too close", detail: `The mean lightness of neighbouring groups in the 3-value map differ by only ${r1(minStep)} L*. Shapes in those groups merge when the viewer squints.`, fix: "Decide which group each big shape belongs to (light, mid, dark) and move whole shapes, not pixels: Hue/Saturation/Luminosity on the flat layer, or a Tone curve clipped to that part's folder.", evidence: `group means ${means.map(r1).join(" / ")} L*` })
+  if (m.groups.some((g) => g < LIMITS.group))
+    findings.push({ source: "measure", check: "values", severity: "minor", title: `The value plan lacks a ${["dark", "mid", "light"][m.groups.findIndex((g) => g < LIMITS.group)]} group`, detail: "One of the three value groups covers less than 4% of the figure. A strong read usually needs all three, with one clearly dominant.", fix: "Add an accent of the missing value where you want the eye: deepest darks next to the face or the lightest light on the key-lit planes.", evidence: ev })
+  if (m.mudShare > LIMITS.mud.minor) {
     // where is the mud: the biggest blobs, for the redline
     const { comps } = components(mudMask, P.w, P.h), big = comps.filter((c) => c.area > n * 0.004).sort((a, b) => b.area - a.area).slice(0, 3)
-    findings.push({ source: "measure", check: "values", severity: m.mudShare > 0.35 ? "major" : "minor", title: "Grey, low-chroma mid-tones (mud)", detail: `${pc(m.mudShare)} of the ${m.over} is a mid value with almost no chroma. In stylized anime rendering shadows usually shift hue (cooler or more saturated) instead of greying out.`, fix: "Paint shadows on a Multiply layer with a saturated, hue-shifted colour (e.g. a violet or warm red for skin) instead of grey or black, or recolour existing shadow layers with Edit > Tonal correction > Hue/Saturation/Luminosity.", evidence: `mud share ${pc(m.mudShare)} (L* 30-70, OKLab chroma < 0.035)`, region: big[0] ? { x: big[0].x0, y: big[0].y0, w: big[0].x1 - big[0].x0 + 1, h: big[0].y1 - big[0].y0 + 1 } : undefined })
+    findings.push({ source: "measure", check: "values", severity: m.mudShare > LIMITS.mud.major ? "major" : "minor", title: "Grey, low-chroma mid-tones (mud)", detail: `${pc(m.mudShare)} of the ${m.over} is a mid value with almost no chroma. In stylized anime rendering shadows usually shift hue (cooler or more saturated) instead of greying out.`, fix: "Paint shadows on a Multiply layer with a saturated, hue-shifted colour (e.g. a violet or warm red for skin) instead of grey or black, or recolour existing shadow layers with Edit > Tonal correction > Hue/Saturation/Luminosity.", evidence: `mud share ${pc(m.mudShare)} (L* 30-70, OKLab chroma < 0.035)`, region: big[0] ? { x: big[0].x0, y: big[0].y0, w: big[0].x1 - big[0].x0 + 1, h: big[0].y1 - big[0].y0 + 1 } : undefined })
   }
   return { metrics: m, grey: { w: P.w, h: P.h, rgba: grey }, notan: { w: P.w, h: P.h, rgba: notan }, mud: { w: P.w, h: P.h, rgba: mud }, findings }
 }

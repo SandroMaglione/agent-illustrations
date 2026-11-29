@@ -6,6 +6,7 @@
 import { blank, flipH, fit, resize, type Img } from "../image.ts"
 import { blur, shrink, type Planes } from "../planes.ts"
 import type { Finding } from "../stages.ts"
+import { LIMITS } from "../limits.ts"
 
 export type SquintMetrics = {
   /** std of L* in the blurred thumbnail: how much contrast survives the squint */ contrast: number
@@ -32,7 +33,7 @@ export const squint = (P: Planes, flat: Img): { metrics: SquintMetrics; flipped:
   const blurred = resize(disp, Math.round(tw * 3), Math.round(th * 3))
   const metrics: SquintMetrics = { contrast: Math.sqrt(varr / bl.length), peak: { x: (best.x + 0.5) / s, y: (best.y + 0.5) / s, strength: best.strength }, thumbSize: [tw, th] }
   const findings: Array<Finding> = []
-  if (metrics.contrast < 10)
-    findings.push({ source: "measure", check: "squint", severity: metrics.contrast < 7 ? "major" : "minor", title: "The picture disappears when squinting", detail: "After blurring away the detail, very little value contrast is left. From a distance (a thumbnail in a feed, a gacha banner) the figure will not separate from its background.", fix: "Group values into bigger, simpler masses: darken the background or the shadow side as one shape, keep the light on the figure. Check with View > Navigator at a small size.", evidence: `blurred L* std ${metrics.contrast.toFixed(1)}` })
+  if (metrics.contrast < LIMITS.squint.minor)
+    findings.push({ source: "measure", check: "squint", severity: metrics.contrast < LIMITS.squint.major ? "major" : "minor", title: "The picture disappears when squinting", detail: "After blurring away the detail, very little value contrast is left. From a distance (a thumbnail in a feed, a gacha banner) the figure will not separate from its background.", fix: "Group values into bigger, simpler masses: darken the background or the shadow side as one shape, keep the light on the figure. Check with View > Navigator at a small size.", evidence: `blurred L* std ${metrics.contrast.toFixed(1)}` })
   return { metrics, flipped: flipH(flat), blurred, findings }
 }

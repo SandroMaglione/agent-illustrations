@@ -15,6 +15,7 @@ import { deltaE, type Lab } from "../color.ts"
 import { decodeAnyPng, fit, resize, toPng, type Img } from "../image.ts"
 import { components, dilate, erode, maskBox, type Planes } from "../planes.ts"
 import type { Finding } from "../stages.ts"
+import { LIMITS } from "../limits.ts"
 
 export type SilhouetteSource = "mask" | "alpha" | "segmenter" | "border-flood"
 export type SilMetrics = {
@@ -93,7 +94,7 @@ export const silhouette = (P: Planes, opts: { mask?: Img | null; segmented?: { i
   else {
     const f = borderFlood(P)
     mask = f.mask; source = "border-flood"; uniformity = f.uniformity
-    reliable = uniformity > 0.7
+    reliable = uniformity > LIMITS.uniform
     note = reliable ? "border flood from a uniform background (no segmenter installed)" : `the background is busy (${Math.round(uniformity * 100)}% of the border matches one colour): the silhouette is a rough guess, install rembg or pass --mask`
   }
   // clean up: drop specks, fill small holes (eye whites, highlights), keep big enclosed background as negative space
@@ -147,12 +148,12 @@ export const silhouette = (P: Planes, opts: { mask?: Img | null; segmented?: { i
   if (reliable && box) {
     const fullFigure = !cropped.bottom && !cropped.top
     const whole = !cropped.top && !cropped.bottom && !cropped.left && !cropped.right
-    if (whole && metrics.complexity < 2 && negative === 0)
+    if (whole && metrics.complexity < LIMITS.blob && negative === 0)
       findings.push({ source: "measure", check: "silhouette", severity: "minor", title: "Silhouette is a closed blob", detail: "The figure's outline is compact and has no negative space (gaps between arms and body, legs, hair and shoulders). Pose and costume do not read from the shape alone.", fix: "Open the shape: separate an arm from the torso, angle the legs, let hair or a prop break the outline. Test with a Fill layer of solid black clipped over the figure folder.", evidence: `complexity ${metrics.complexity.toFixed(2)} (a disc is 1), negative spaces ${negative}` })
-    if (fullFigure && Math.abs(tilt) > 7 && Math.abs(tilt) < 45)
-      findings.push({ source: "measure", check: "flip", severity: Math.abs(tilt) > 12 ? "major" : "minor", title: `The figure leans ${tilt > 0 ? "right" : "left"} by ${Math.abs(tilt).toFixed(0)}°`, detail: "The main axis of the silhouette is off vertical. If the pose is not meant to lean (a run, a dynamic action), the figure will look like it is tipping over, which the flipped view makes obvious.", fix: "Flip the canvas (View > Rotate/Invert > Flip horizontal) to confirm, then rotate the figure folder with Edit > Transform > Rotate, or straighten the spine with Mesh transformation.", evidence: `principal axis ${tilt.toFixed(1)}° from vertical`, point: { x: mx, y: my } })
-    if (fullFigure && Math.abs(balance) > 0.22)
-      findings.push({ source: "measure", check: "flip", severity: Math.abs(balance) > 0.35 ? "major" : "minor", title: "Centre of mass is outside the base", detail: `The figure's weight sits ${Math.round(Math.abs(balance) * 100)}% of its width to the ${balance > 0 ? "right" : "left"} of where it stands. Unless it is moving, it reads as falling.`, fix: "Move the feet under the centre of mass (the pit of the neck should sit above the weight-bearing foot), or tilt the torso back over the base.", evidence: `balance offset ${balance.toFixed(2)} figure widths`, point: { x: mx, y: my } })
+    if (fullFigure && Math.abs(tilt) > LIMITS.tilt.minor && Math.abs(tilt) < LIMITS.tilt.max)
+      findings.push({ source: "measure", check: "flip", severity: Math.abs(tilt) > LIMITS.tilt.major ? "major" : "minor", title: `The figure leans ${tilt > 0 ? "right" : "left"} by ${Math.abs(tilt).toFixed(0)}°`, detail: "The main axis of the silhouette is off vertical. If the pose is not meant to lean (a run, a dynamic action), the figure will look like it is tipping over, which the flipped view makes obvious.", fix: "Flip the canvas (View > Rotate/Invert > Flip horizontal) to confirm, then rotate the figure folder with Edit > Transform > Rotate, or straighten the spine with Mesh transformation.", evidence: `principal axis ${tilt.toFixed(1)}° from vertical`, point: { x: mx, y: my } })
+    if (fullFigure && Math.abs(balance) > LIMITS.balance.minor)
+      findings.push({ source: "measure", check: "flip", severity: Math.abs(balance) > LIMITS.balance.major ? "major" : "minor", title: "Centre of mass is outside the base", detail: `The figure's weight sits ${Math.round(Math.abs(balance) * 100)}% of its width to the ${balance > 0 ? "right" : "left"} of where it stands. Unless it is moving, it reads as falling.`, fix: "Move the feet under the centre of mass (the pit of the neck should sit above the weight-bearing foot), or tilt the torso back over the base.", evidence: `balance offset ${balance.toFixed(2)} figure widths`, point: { x: mx, y: my } })
   }
   return { metrics, image: { w, h, rgba: img }, mask, findings }
 }

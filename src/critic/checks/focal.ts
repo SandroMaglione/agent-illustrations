@@ -10,6 +10,7 @@ import { blur, components, percentile, shrink, type Planes } from "../planes.ts"
 import type { Finding } from "../stages.ts"
 import type { Keypoints } from "./pose.ts"
 import type { Hotspot } from "./saturation.ts"
+import { LIMITS } from "../limits.ts"
 
 export type Crop = { name: string; why: string; box: Box; img: Img }
 export type FocalMetrics = {
@@ -99,8 +100,8 @@ export const focal = (P: Planes, opts: { fg: Uint8Array | null; figure: Box | nu
     if (out) {
       const win = { x: out.x - rad / s / 2, y: out.y - rad / s / 2, w: rad / s, h: rad / s }, o = meanIn(win)
       metrics.focusShare = f / (o || 1)
-      if (o > f * 1.15 && metrics.peaks[0] && !metrics.peaks[0].inFocus)
-        findings.push({ source: "measure", check: "focal", severity: o > f * 1.5 ? "major" : "minor", title: "Another area out-pulls the focal point", detail: `The strongest contrast and detail are away from the ${face?.method === "focus-flag" ? "focus you gave" : "face"}. The eye lands there first, then has to find the face.`, fix: "Lower contrast, saturation or detail at the competing area (a soft Gaussian blur on a duplicated layer, a Tone curve lowering contrast, fewer highlights), or raise it at the face (sharper eye highlights, a rim light, the deepest dark next to the lightest light).", evidence: `saliency at the attractor ${o.toFixed(2)} vs focus ${f.toFixed(2)}`, region: clampBox(win, P.w, P.h) })
+      if (o > f * LIMITS.attractor.minor && metrics.peaks[0] && !metrics.peaks[0].inFocus)
+        findings.push({ source: "measure", check: "focal", severity: o > f * LIMITS.attractor.major ? "major" : "minor", title: "Another area out-pulls the focal point", detail: `The strongest contrast and detail are away from the ${face?.method === "focus-flag" ? "focus you gave" : "face"}. The eye lands there first, then has to find the face.`, fix: "Lower contrast, saturation or detail at the competing area (a soft Gaussian blur on a duplicated layer, a Tone curve lowering contrast, fewer highlights), or raise it at the face (sharper eye highlights, a rim light, the deepest dark next to the lightest light).", evidence: `saliency at the attractor ${o.toFixed(2)} vs focus ${f.toFixed(2)}`, region: clampBox(win, P.w, P.h) })
     }
     for (const hs of opts.hotspots) {
       if (hs.area < 0.012 || inBox(focusBox, hs.cx, hs.cy, focusBox.w * 0.5)) continue

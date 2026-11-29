@@ -6,15 +6,16 @@ import { heat, hex, oklabToSrgb, type Lab } from "../color.ts"
 import type { Img } from "../image.ts"
 import { components, rng, type Planes } from "../planes.ts"
 import type { Finding } from "../stages.ts"
+import { LIMITS } from "../limits.ts"
 
-export type Swatch = { hex: string; share: number; L: number; chroma: number }
+export type Swatch = { hex: string; share: number; L: number; chroma: number; /** the cluster centre in OKLab */ ok: Lab }
 export type Hotspot = { x: number; y: number; w: number; h: number; area: number; cx: number; cy: number; mean: number }
 export type SatMetrics = { meanSat: number; p95Sat: number; hotShare: number; hotspots: Array<Hotspot>; palette: Array<Swatch>; over: "figure" | "image" }
 
 /** Colourfulness of a pixel: HSV S times V, so a saturated dark counts for little. */
 const loud = (P: Planes, i: number): number => P.S[i]! * Math.min(1, P.V[i]! * 1.25)
 
-export const saturation = (P: Planes, fg: Uint8Array | null): { metrics: SatMetrics; heatmap: Img; findings: Array<Finding> } => {
+export const saturation = (P: Planes, fg: Uint8Array | null): { metrics: SatMetrics; heatmap: Img; map: Img; findings: Array<Finding> } => {
   const n = P.w * P.h, use = fg ?? new Uint8Array(n).fill(1), hot = new Uint8Array(n), out = new Uint8Array(n * 4)
   let sum = 0, cnt = 0, hotN = 0
   const vals: Array<number> = []
@@ -33,9 +34,9 @@ export const saturation = (P: Planes, fg: Uint8Array | null): { metrics: SatMetr
   const hotspots: Array<Hotspot> = comps.filter((c) => c.area > n * 0.002).sort((a, b) => b.area - a.area).slice(0, 6).map((c) => ({ x: c.x0, y: c.y0, w: c.x1 - c.x0 + 1, h: c.y1 - c.y0 + 1, area: c.area / n, cx: c.cx, cy: c.cy, mean: 0 }))
   const metrics: SatMetrics = { meanSat: sum / (cnt || 1), p95Sat: vals[Math.floor(vals.length * 0.95)] ?? 0, hotShare: hotN / (cnt || 1), hotspots, palette: palette(P, use), over: fg ? "figure" : "image" }
   const findings: Array<Finding> = []
-  if (metrics.hotShare > 0.3)
-    findings.push({ source: "measure", check: "saturation", severity: metrics.hotShare > 0.45 ? "major" : "minor", title: "Too much of the figure is at full saturation", detail: `${Math.round(metrics.hotShare * 100)}% of the ${metrics.over} is highly saturated. When everything is loud nothing is: the focal point loses its pull and the colours vibrate.`, fix: "Keep full saturation for the focal area and one accent; pull the rest down with a Hue/Saturation/Luminosity correction layer clipped to the costume folders (Saturation -15 to -30), or desaturate the big flats themselves.", evidence: `hot share ${Math.round(metrics.hotShare * 100)}%, mean S·V ${metrics.meanSat.toFixed(2)}` })
-  return { metrics, heatmap: { w: P.w, h: P.h, rgba: out }, findings }
+  if (metrics.hotShare > LIMITS.hot.minor)
+    findings.push({ source: "measure", check: "saturation", severity: metrics.hotShare > LIMITS.hot.major ? "major" : "minor", title: "Too much of the figure is at full saturation", detail: `${Math.round(metrics.hotShare * 100)}% of the ${metrics.over} is highly saturated. When everything is loud nothing is: the focal point loses its pull and the colours vibrate.`, fix: "Keep full saturation for the focal area and one accent; pull the rest down with a Hue/Saturation/Luminosity correction layer clipped to the costume folders (Saturation -15 to -30), or desaturate the big flats themselves.", evidence: `hot share ${Math.round(metrics.hotShare * 100)}%, mean S·V ${metrics.meanSat.toFixed(2)}` })
+  return { metrics, heatmap: { w: P.w, h: P.h, rgba: out }, map: paletteMap(P, use, metrics.palette), findings }
 }
 
 /** k-means++ in OKLab on a fixed sample, k clusters, seeded: the same file always gives the same palette. */
@@ -66,5 +67,22 @@ export const palette = (P: Planes, use: Uint8Array, k = 7): Array<Swatch> => {
   const sw = cent.map((c, i) => ({ c, n: counts[i]! })).filter((s) => s.n > 0).sort((a, b) => b.n - a.n)
   const merged: Array<{ c: Lab; n: number }> = []
   for (const s of sw) { const m = merged.find((q) => Math.sqrt(dist(q.c, s.c)) < 0.035); if (m) { const t = m.n + s.n; m.c = [(m.c[0] * m.n + s.c[0] * s.n) / t, (m.c[1] * m.n + s.c[1] * s.n) / t, (m.c[2] * m.n + s.c[2] * s.n) / t]; m.n = t } else merged.push({ ...s }) }
-  return merged.sort((a, b) => b.n - a.n).map((s) => { const [r, g, b] = oklabToSrgb(s.c); return { hex: hex(r, g, b), share: s.n / pts.length, L: s.c[0] * 100, chroma: Math.hypot(s.c[1], s.c[2]) } })
+  return merged.sort((a, b) => b.n - a.n).map((s) => { const [r, g, b] = oklabToSrgb(s.c); return { hex: hex(r, g, b), share: s.n / pts.length, L: s.c[0] * 100, chroma: Math.hypot(s.c[1], s.c[2]), ok: s.c } })
+}
+
+/**
+ * Every pixel painted in its nearest dominant colour (OKLab distance), so the review can show where each colour lives.
+ * Pixels outside the measured area are transparent. Colours are the swatches' exact hex values, so a viewer can pick
+ * out one colour by matching pixels exactly.
+ */
+export const paletteMap = (P: Planes, use: Uint8Array, pal: Array<Swatch>): Img => {
+  const n = P.w * P.h, rgba = new Uint8Array(n * 4)
+  const rgb = pal.map((s) => [1, 3, 5].map((o) => parseInt(s.hex.slice(o, o + 2), 16)))
+  for (let i = 0; i < n; i++) {
+    if (!pal.length || !use[i] || P.alpha[i]! <= 0.5) continue
+    let b = 0, bd = Infinity
+    for (let c = 0; c < pal.length; c++) { const q = pal[c]!.ok, d = (P.okL[i]! - q[0]) ** 2 + (P.a[i]! - q[1]) ** 2 + (P.b[i]! - q[2]) ** 2; if (d < bd) { bd = d; b = c } }
+    const c = rgb[b]!; rgba[i * 4] = c[0]!; rgba[i * 4 + 1] = c[1]!; rgba[i * 4 + 2] = c[2]!; rgba[i * 4 + 3] = 255
+  }
+  return { w: P.w, h: P.h, rgba }
 }

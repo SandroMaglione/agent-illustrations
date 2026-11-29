@@ -2,7 +2,7 @@
 
 A second pair of eyes for stylized anime illustration (the polish of Genshin Impact / Zenless Zone Zero key art), at every stage from sketch to render. You save or export from CLIP STUDIO PAINT (CSP) and get, in `_review/<filename>/` next to the file:
 
-- **`review.html`**, one self-contained page that opens offline. It has a viewer that switches between the original and each diagnostic view, or shows two side by side. Numbered pins sit over the picture and are linked to the critique cards.
+- **`review.html`**, one self-contained page that opens offline. The picture fills the stage, with zoom (25% to 800%) and pan; a bar switches between the original and each diagnostic view, and a slider compares the original with any view. Numbered pins sit over the picture: selecting a suggestion zooms to it and dims the rest. Each measurement is a row with a verdict dot (good, to check, problem, unreliable, not checked) that opens to a short explanation, a target, and a fix when it is flagged.
 - **`ai_redline.png`**, a transparent PNG at exactly the picture's pixel size. You place it once in CSP as a file object and refresh it with a shortcut after each review.
 
 The measured checks are deterministic: the same file gives the same findings, with no network and no key. An AI critique from any vision-language model can be added on top: a local one (Ollama, llama.cpp, LM Studio), a cloud API that speaks the OpenAI protocol, or Claude.
@@ -72,7 +72,7 @@ Menu names are from CSP's [file objects manual](https://help.clip-studio.com/en-
 
 | File | |
 |---|---|
-| `review.html` | viewer (Original, Greyscale, 3-Value, Saturation, Silhouette, Flip, Squint, and Mud, Attention, Pose), side by side, pins linked to cards; AI critique cards; measured findings; palette swatches; value histogram; proportion metrics; focal crops |
+| `review.html` | viewer (Original, Greyscale, 3-Value, Saturation, Palette, Silhouette, Flip, Squint, and Mud, Attention, Pose) with zoom, pan and a compare slider; pins linked to the suggestions; AI critique and measured findings; measurement rows with verdicts, targets and fixes (thresholds in `limits.ts`, copy in `tips.ts`); where each main colour sits; value histogram; focal crops |
 | `ai_redline.png` | transparent, the picture's exact pixel size (a `.clip`'s canvas size): AI boxes with pins 1–5 in pink-red, measured flags with pins M1, M2… in orange, and the pose skeleton when there is one. Every stroke has a dark edge, so it reads on light and dark areas |
 | `findings.json`, `metrics.json` | every finding in canvas pixels, every measurement, and the AI's answer as validated |
 | `views/*.png`, `crops/*.png` | the diagnostic views, and full-resolution crops of the face, upper body, hands and strongest attractors |

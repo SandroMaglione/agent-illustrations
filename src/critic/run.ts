@@ -6,7 +6,7 @@
  *   ai_redline.png   transparent, exactly the input's pixel size: AI boxes and numbered pins, measured flags, pose skeleton
  *   findings.json    every finding, in canvas px
  *   metrics.json     every measurement, and the AI's answer as validated
- *   views/*.png      greyscale, notan, saturation, mud, silhouette, flip, squint, attention, pose
+ *   views/*.png      greyscale, notan, saturation, palette, mud, silhouette, flip, squint, attention, pose
  *   crops/*.png      high-resolution focal crops
  */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -115,7 +115,7 @@ export const analyze = async (path: string, o: Options): Promise<Result> => {
     axis: sil.metrics.reliable && sil.metrics.box && !sil.metrics.cropped.top && !sil.metrics.cropped.bottom ? { x: sil.metrics.centroid.x * toCanvas, y: sil.metrics.centroid.y * toCanvas, tilt: sil.metrics.axisTilt, length: sil.metrics.box.h * toCanvas } : null,
   }
 
-  const views: Record<string, Img> = { grey: val.grey, notan: val.notan, saturation: sat.heatmap, silhouette: sil.image, flip: sq.flipped, squint: sq.blurred, mud: val.mud, saliency: foc.saliency }
+  const views: Record<string, Img> = { grey: val.grey, notan: val.notan, saturation: sat.heatmap, palette: sat.map, silhouette: sil.image, flip: sq.flipped, squint: sq.blurred, mud: val.mud, saliency: foc.saliency }
   if (po.overlay) views.pose = po.overlay
   const out = resolve(o.out ?? reviewDir(path)), input = resolve(path)
   rmSync(join(out, "crops"), { recursive: true, force: true })
@@ -131,7 +131,7 @@ export const analyze = async (path: string, o: Options): Promise<Result> => {
   put("ai_redline.png", toPng(red))
   put("findings.json", JSON.stringify(all, null, 2))
   put("metrics.json", JSON.stringify({ ...metrics, ai: ai?.ok ? { provider: ai.provider, model: ai.model, critique: ai.critique, warnings: ai.warnings } : ai ? { error: ai.reason } : { skipped: "--no-ai" } }, null, 2))
-  put("review.html", report({ title: basename(path), path, stage: o.stage, profile: PROFILES[o.stage], canvas, notes: src.notes, original: work.img, views, crops: cropsCanvas, findings: all, guides, val: val.metrics, sat: sat.metrics, sil: sil.metrics, sq: sq.metrics, foc: foc.metrics, pose: po.metrics, poseSkipped: po.skipped, ai }))
+  put("review.html", report({ title: basename(path), path, stage: o.stage, profile: PROFILES[o.stage], canvas, notes: src.notes, original: work.img, full: fit(flat, 2400).img, views, crops: cropsCanvas, findings: all, guides, val: val.metrics, sat: sat.metrics, sil: sil.metrics, sq: sq.metrics, foc: foc.metrics, pose: po.metrics, poseSkipped: po.skipped, ai }))
   return { out, findings: all, ai, files }
 }
 
