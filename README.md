@@ -2,7 +2,15 @@
 
 **AI can't draw for you. It can help you see your own drawing.**
 
-Tools for illustrators who paint anime-style characters, built with AI coding agents. The main one is a **critic**: give it a picture you are working on, at any stage from sketch to render, and it shows you on the picture what to look at. Where the eye goes, whether your values hold up, where your colours sit. Every point gets a plain verdict, and a fix when something needs work.
+Tools for illustrators who paint anime-style characters, built with AI coding agents.
+
+The main one is a **critic**. Give it a picture at any stage, sketch to render, and it shows you what to look at:
+
+- **where the eye goes**
+- **whether your values hold up**
+- **where your colours sit**
+
+Each point gets a plain verdict, and a fix when something needs work.
 
 ![The review page: your picture, pins on what to check, and a verdict for every measurement](gallery/critic/page.jpg)
 
@@ -19,15 +27,22 @@ Tools for illustrators who paint anime-style characters, built with AI coding ag
    pnpm install
    node scripts/critic.ts my-drawing.clip --no-ai
    ```
-3. **Open** `_review/my-drawing.clip/review.html` in your browser. Click a pin or a suggestion to zoom to it. Each measurement has a dot: green is good, amber is worth a check, red is a problem.
+3. **Open** `_review/my-drawing.clip/review.html` in your browser.
+   - Click a pin or a suggestion to zoom to it.
+   - Each measurement has a dot: green is good, amber is worth a check, red is a problem.
 
-It runs on your computer: no account, no upload, and your file is never changed. To see the pins while you paint, place `ai_redline.png` in CLIP STUDIO PAINT as a file object. Setup, every option and what each check gets wrong: [`src/critic/README.md`](src/critic/README.md).
+- **Private:** it runs on your computer. No account, no upload, and your file is never changed.
+- **In CLIP STUDIO PAINT:** place `ai_redline.png` as a file object to see the pins while you paint.
+- **Details:** setup, every option and what each check gets wrong, in [`src/critic/README.md`](src/critic/README.md).
 
 ## What's in here
 
 - **[The critic](src/critic/README.md):** the review tool above.
 - **[Rendering guides](docs/guides/README.md):** how a character is rendered, step by step with pictures. [1. Maren](docs/guides/maren.md) · [2. Visor](docs/guides/visor.md)
-- **[Rendering by code](#rendering-by-code):** the experiment behind it all. AI agents coloured finished line art by rule, which worked. They also tried to draw from scratch eleven times, which did not ([`docs/drawing/`](docs/drawing/README.md)). What they do well is look, measure and explain, which is what the critic does.
+- **[Rendering by code](#rendering-by-code):** the experiment behind it all.
+  - AI agents coloured finished line art by rule. That worked.
+  - They also tried to draw from scratch, eleven times. That did not ([`docs/drawing/`](docs/drawing/README.md)).
+  - What they do well is look, measure and explain. That is the critic.
 
 <details>
 <summary><b>Using it from another agent</b> (Codex, Gemini CLI, Cursor, Claude Code)</summary>
@@ -38,10 +53,17 @@ It is a Node CLI (Node 22.18+). Any agent that runs shell commands can use it.
 node scripts/critic.ts <file.png|.jpg|.clip> --no-ai   # offline, a few seconds
 ```
 
-- **Outputs** in `_review/<filename>/`: `findings.json` (each finding: `label`, `severity` major/minor/note, `title`, `detail`, `fix`, `evidence`, `region` in canvas px), `metrics.json`, `review.html`, `ai_redline.png`, `views/*.png`, `crops/*.png`.
+- **Outputs** in `_review/<filename>/`:
+  - `findings.json`: each finding has `label`, `severity` (major/minor/note), `title`, `detail`, `fix`, `evidence`, `region` (canvas px)
+  - `metrics.json`, `review.html`, `ai_redline.png`, `views/*.png`, `crops/*.png`
 - **Errors** print `critic: <message>` and exit with code 2. The input is never written.
-- **AI critique:** an agent with vision can read `views/` and `crops/` itself, or the tool asks a model: Claude by default (`ANTHROPIC_API_KEY`), or any OpenAI-compatible endpoint (`API_BASE_URL`, `API_KEY`, `MODEL`).
-- **Flags:** `--focus x,y,w,h` (recommended: the face finder can miss pale skin), `--stage sketch|lineart|flats|render`, `--watch <dir>`, `--mask <png>`. A transparent PNG gives the best silhouette.
+- **AI critique:**
+  - an agent with vision can read `views/` and `crops/` itself
+  - or the tool asks a model: Claude by default (`ANTHROPIC_API_KEY`), or any OpenAI-compatible endpoint (`API_BASE_URL`, `API_KEY`, `MODEL`)
+- **Flags:**
+  - `--focus x,y,w,h`: recommended, the face finder can miss pale skin
+  - `--stage sketch|lineart|flats|render`, `--watch <dir>`, `--mask <png>`
+  - a transparent PNG gives the best silhouette
 
 </details>
 
@@ -49,7 +71,9 @@ node scripts/critic.ts <file.png|.jpg|.clip> --no-ai   # offline, a few seconds
 
 ## Rendering by code
 
-The critic grew out of an earlier experiment in colouring finished line art by code (TypeScript and Canvas 2D, no image generation after the line art), which showed that value checks and rendering rules carry across drawings even though open drawing did not.
+An earlier experiment: colouring finished line art with code (TypeScript, Canvas 2D, no image generation).
+
+**What it showed:** value checks and rendering rules carry across drawings. Open drawing does not.
 
 ![Visor](gallery/visor.jpg)
 
@@ -59,28 +83,43 @@ The critic grew out of an earlier experiment in colouring finished line art by c
 
 ![Steps](gallery/visor-steps.jpg)
 
-1. **Regions & value plan:** the agent names numbered line-art patches to fill, then sets one light, one focus, and dark/mid/light groups checked in greyscale every stage.
-2. **Blockout & form guide:** a low-poly mesh is pulled onto the drawn outlines (97% figure fit) to mark surface turns, casts and bounce light under the line art, not to render directly.
+1. **Regions & value plan:** the agent names line-art patches to fill. One light, one focus, dark/mid/light groups, checked in grey.
+2. **Blockout & form guide:** a low-poly mesh fitted to the outlines (97% fit) marks turns, casts and bounce light. It guides; it does not render.
 
    ![The blockout turned](gallery/visor-turn.jpg)
-3. **Shadows, second light & rules:** the agent draws shadow shapes over the guide (form says where, line says how), adds bold reflected-light planes darker than the light, paints face and eyes between untouched artist lines, and applies measured reference rules for scattering, deep shade, materials, line colour, air and grain.
-4. **Checks & export:** piece-by-piece review, a greyscale and 3-value check (a script fails when big neighbours sit too close, followed by a human look), and export to `.clip` and `.psd`.
+3. **Shadows & second light:** shadow shapes drawn over the guide (form says where, line says how), then reflected-light planes darker than the light.
+4. **Face & rules:** face and eyes painted between the artist's untouched lines; measured rules for scattering, shade, materials, line colour, air, grain.
+5. **Checks & export:** review piece by piece; a greyscale and 3-value check (a script, then a human look); export to `.clip` and `.psd`.
 
 ![Detail](gallery/visor-detail.jpg)
 
-Style overrides form where needed: the face is never modelled, hair is one shape per lock, distance shadows stay, and shaded skin stays warm. Docs: [`docs/process.md`](docs/process.md), [`docs/form-guide.md`](docs/form-guide.md), [`docs/tools.md`](docs/tools.md).
+**Style over form:** the face is never modelled, hair is one shape per lock, distance shadows stay, shaded skin stays warm.
+
+**Docs:** [`docs/process.md`](docs/process.md), [`docs/form-guide.md`](docs/form-guide.md), [`docs/tools.md`](docs/tools.md).
 
 ## The layered file
 
-Every render exports an organised `.clip` and `.psd` (`scripts/layers.ts`, `scripts/layerview.ts`): one folder per part with clipped layers in fixed order (Base, Gradient, Half tone, Shadow 1, Shadow edge, Shadow 2, Light, Highlight, Reflected light), where each layer groups related marks with one job. Above sit whole-figure effects, prints, the face (eyes in eleven layers), and line art with clipped colours; every export verifies cleanliness and that layers match the render.
+Every render exports an organised `.clip` and `.psd` (`scripts/layers.ts`, `scripts/layerview.ts`).
+
+- **One folder per part**, clipped layers in fixed order: Base, Gradient, Half tone, Shadow 1, Shadow edge, Shadow 2, Light, Highlight, Reflected light.
+- **Above them:** whole-figure effects, prints, the face (eyes in eleven layers), line art with clipped colours.
+- **Checked on export:** the layers are clean and add up to the render.
 
 ![Maren's file: the picture growing, the folder of each part, what some folders hold](gallery/layers-maren.jpg)
 
-Example: [`maren.clip`](examples/layers/maren/maren.clip). Structure and undocumented `.clip` format: [`docs/layers.md`](docs/layers.md), [`docs/layers-internals.md`](docs/layers-internals.md). Edits in CLIP STUDIO PAINT are not read back into code except via `scripts/flats.ts diff`.
+- **Example:** [`maren.clip`](examples/layers/maren/maren.clip)
+- **Structure and the undocumented `.clip` format:** [`docs/layers.md`](docs/layers.md), [`docs/layers-internals.md`](docs/layers-internals.md)
+- **Edits in CLIP STUDIO PAINT** are not read back into code, except by `scripts/flats.ts diff`.
 
 ## Flat colours (standalone, 1:1 native resolution)
 
-Pure Node.js pipeline (`scripts/flats.ts`, no browser or scaling) turning finished black-and-white line art into `Base 50% Grey` (`#808080` silhouette), a clipped `↳ [Flats]` folder (one layer per colour, zero overlap, halos or bleed), and `Line art` (`multiply`, or `--no-lineart` with `--template`). Includes an 8-metric Quality Gate, 5 automatic 3× review sheets, and CSP-edit diffing.
+A pure Node.js pipeline (`scripts/flats.ts`, no browser, no scaling). It turns finished black-and-white line art into:
+
+- `Base 50% Grey`: a `#808080` silhouette
+- a clipped `↳ [Flats]` folder: one layer per colour, no overlap, no halos, no bleed
+- `Line art` on `multiply` (or `--no-lineart` with `--template`)
+
+**Also:** an 8-metric Quality Gate, five automatic 3× review sheets, and diffing of CSP edits.
 
 | Reel | Wheel Mechanic | Cloak & Gauge | Puppeteer & Fox |
 |---|---|---|---|
@@ -96,7 +135,11 @@ Same process from zero on the headphones line art ([`docs/lessons.md`](docs/less
 
 ## A third drawing
 
-Seated, old, mostly cloth: the hardest line art so far (about two hours, four rounds, blind critic between them). Eyes, braid, hair strands and accessory casts came from client notes; large cloth remains open.
+Seated, old, mostly cloth: the hardest line art so far.
+
+- About two hours, four rounds, a blind critic between them.
+- Eyes, braid, hair strands and accessory casts came from client notes.
+- Large cloth is still open.
 
 <img src="gallery/meridian.jpg" width="420" alt="Meridian">
 
@@ -114,7 +157,19 @@ Rounds three, five and ten of Visor (blockout, guide, shadow design and a new va
 
 ![Rounds](gallery/visor-rounds.jpg)
 
-Numbers and failures: [`docs/findings.md`](docs/findings.md). **Open:** two full drawings so far; hands, shoes and crate fittings are not shape-designed; typed shadow points; stronger plane steps than references; some parts lack second light. Visor (`public/visor.png`, `src/splash/visor*`): build its form field once with `node scripts/form.ts visor output/form/v 4 --field`, then `?v=visor&k=3` (scale 2 leaks a few fine-line regions).
+**Numbers and failures:** [`docs/findings.md`](docs/findings.md).
+
+**Still open:**
+
+- two full drawings so far
+- hands, shoes and crate fittings are not shape-designed
+- typed shadow points; plane steps stronger than the references
+- some parts lack second light
+
+**Visor** (`public/visor.png`, `src/splash/visor*`):
+
+- build its form field once: `node scripts/form.ts visor output/form/v 4 --field`
+- then open `?v=visor&k=3` (scale 2 leaks a few fine-line regions)
 
 ## Earlier drawings
 
@@ -131,7 +186,17 @@ Maren's two announcement cards (two hair colours from one drawing):
 
 ## What does not work: open drawing
 
-Eleven attempts by two agents (code figures, 3D mannequin under ink, staged sketching, references, directed image generation, three sketch-to-line-art methods) produced nothing approved. Typing loses known shapes, invented shapes turn into symbols, and checks passed rejected work (a blind critic agreed with the client on coloured work, not the maker). See [`docs/drawing/log.md`](docs/drawing/log.md) and [`docs/drawing/next.md`](docs/drawing/next.md).
+Eleven attempts by two agents produced nothing approved. They tried:
+
+- code figures, a 3D mannequin under ink, staged sketching, references
+- directed image generation, three sketch-to-line-art methods
+
+**Why it failed:**
+
+- typing loses known shapes; invented shapes turn into symbols
+- checks passed work the client rejected (a blind critic agreed with the client on coloured work, not with the maker)
+
+**More:** [`docs/drawing/log.md`](docs/drawing/log.md) and [`docs/drawing/next.md`](docs/drawing/next.md).
 
 ## Run
 
@@ -217,4 +282,7 @@ Also here: [a reel of the sketch engine](gallery/reel.mp4) and [its studio in on
 
 ## Not in this repository
 
-Style reference screenshots, comparisons containing them, full-size renders (regenerated by code) and `public/wip` stay local; reference-based numbers cannot be re-run without them. Line art in `public/` was supplied by the owner (`visor.png`, `tape.png` (Maren), `rig.png` and `bell.png` are image-generated). Step 6's twin-tails drawing by another artist and its renders were removed on 26 November 2026; numbers and reviews mentioning it stay.
+- **Kept local:** style reference screenshots, comparisons containing them, full-size renders (regenerated by code), `public/wip`.
+- Reference-based numbers cannot be re-run without them.
+- **Line art in `public/`** was supplied by the owner. `visor.png`, `tape.png` (Maren), `rig.png` and `bell.png` are image-generated.
+- **Removed on 26 November 2026:** step 6's twin-tails drawing by another artist, and its renders. Numbers and reviews that mention it stay.
