@@ -71,6 +71,12 @@ node scripts/critic.ts <file.png|.jpg|.clip> --no-ai   # offline, a few seconds
 
 ## Rendering by code
 
+[**After Hours · Ten ink-to-cel studies**](examples/afterhours/README.md) compares flat color, automatic lighting and directed painting on the same contours. Rebuild all ten characters, compare passes with a slider, or export editable PSD and Clip Studio files.
+
+![Ten original characters rendered in TypeScript](gallery/afterhours/roster.jpg)
+
+### Earlier Canvas studies
+
 An earlier experiment: colouring finished line art with code (TypeScript, Canvas 2D, no image generation).
 
 **What it showed:** value checks and rendering rules carry across drawings. Open drawing does not.
