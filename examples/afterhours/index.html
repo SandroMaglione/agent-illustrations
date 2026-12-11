@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>After Hours · Ink and light</title>
+  <link rel="icon" href="data:," />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #151519;
+      color: white;
+      font: 16px system-ui;
+      margin: 0;
+      padding: 20px;
+      display: grid;
+      grid-template-columns: 240px minmax(0, 1fr);
+      gap: 24px;
+      max-width: 1380px;
+      margin: auto;
+    }
+    h1 {
+      font: italic 950 48px/0.88 system-ui;
+      letter-spacing: -3px;
+      text-transform: uppercase;
+      margin: 16px 0 26px;
+    }
+    small {
+      color: #d0fa42;
+      letter-spacing: 2px;
+      font: 700 12px monospace;
+    }
+    nav {
+      display: grid;
+      gap: 4px;
+    }
+    button,
+    select {
+      border: none;
+      color: inherit;
+      background: #29292f;
+      font: bold 16px system-ui;
+      cursor: pointer;
+      text-align: left;
+      border-radius: 5px;
+      padding: 9px 12px;
+    }
+    button[aria-pressed="true"] {
+      color: #161616;
+      background: #d0fa42;
+    }
+    button:hover {
+      box-shadow: inset 0 0 0 1px #d0fa42;
+    }
+    p {
+      color: #c2c2cd;
+      font-size: 14px;
+      line-height: 1.55;
+    }
+    header {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    select {
+      width: 45%;
+    }
+    figure {
+      background: white;
+      height: calc(100dvh - 160px);
+      margin: 14px 0;
+      position: relative;
+      border-radius: 6px;
+      overflow: hidden;
+      min-height: 320px;
+      touch-action: pan-y;
+      cursor: ew-resize;
+      --x: 50%;
+    }
+    img {
+      position: absolute;
+      inset: 1%;
+      width: 98%;
+      height: 98%;
+      object-fit: contain;
+      pointer-events: none;
+    }
+    #left {
+      clip-path: inset(0 calc(100% - var(--x)) 0 0);
+      background: white;
+    }
+    figure:after {
+      content: "";
+      position: absolute;
+      left: calc(1% + var(--x) * 0.98);
+      width: 2px;
+      background: #18182099;
+      top: 0;
+      bottom: 0;
+    }
+    input {
+      width: 100%;
+      accent-color: #d0fa42;
+    }
+    #error {
+      background: #351f30;
+      padding: 8px;
+    }
+    a {
+      color: inherit;
+    }
+    @media (max-width: 720px) {
+      body {
+        display: block;
+        padding: 12px;
+      }
+      nav {
+        display: flex;
+        overflow: auto;
+        margin: 8px 0;
+      }
+      button {
+        white-space: nowrap;
+      }
+      h1 {
+        font-size: 28px;
+        letter-spacing: -1px;
+        margin: 4px 0;
+      }
+      p {
+        margin: 6px 0;
+      }
+      figure {
+        height: 60dvh;
+      }
+      select,
+      button {
+        font-size: 14px;
+      }
+    }
+  </style>
+  <aside>
+    <small>INK / LIGHT &nbsp; 01—10</small>
+    <h1>After Hours</h1>
+    <nav aria-label="Character"></nav>
+    <p id="role"></p>
+    <p>Drag across the art or use the slider. <a id="full">Open final PNG</a></p>
+  </aside>
+  <main>
+    <header>
+      <select aria-label="Left pass" id="before"></select>
+      /
+      <select aria-label="Right pass" id="after"></select>
+    </header>
+    <p id="error" hidden>
+      Missing plates. Run <code>node scripts/afterhours.ts --passes</code> in the repository, or extract the entire archive.
+    </p>
+    <figure><img id="right" alt="" /><img id="left" alt="" /></figure>
+    <input aria-label="Comparison split" type="range" min="0" max="100" value="50" />
+  </main>
+  <script>
+    const cast = {
+      Pip: "Express courier · Orange vinyl and printed paper",
+      Brine: "Salvage diver · Brass and sea glass",
+      Veil: "Opera lighting director · Silk and lacquer",
+      Dial: "Pirate radio host · Mesh and translucent plastic",
+      Sento: "Bathhouse attendant · Lacquered wood and workwear",
+      Relay: "Night conductor · Phosphor and wool",
+      Cachi: "Snack vendor · Fur, lenses and aluminum",
+      Rime: "Ice technician · Frost and performance fabric",
+      Flint: "Night cook · Brushed steel and heavy canvas",
+      Buzz: "Switchboard operator · Enamel and rubber",
+    }
+    const passes = {
+      "Original ink": "original",
+      "Adjusted ink": "-ink",
+      "Flat color": "-flat",
+      "Automatic light": "-auto",
+      "Directed shade": "-shade",
+      "Final render": "",
+    }
+    const el = (s) => document.querySelector(s)
+    const select = (q, v) => {
+      const e = el(q)
+      for (const [label, value] of Object.entries(passes)) e.add(new Option(label, value))
+      e.value = v
+      e.onchange = update
+      return e
+    }
+    let name = "Pip"
+    const before = select("#before", "-ink"),
+      after = select("#after", "")
+    function update() {
+      const n = name.toLowerCase()
+      el("#error").hidden = true
+      const file = (s) => (s === "original" ? n + ".png" : "../../output/afterhours/" + n + s + ".png")
+      for (const [id, pass] of [
+        ["#left", before],
+        ["#right", after],
+      ]) {
+        const img = el(id)
+        img.alt = name + " · " + pass.selectedOptions[0].text
+        img.onerror = () => (el("#error").hidden = false)
+        img.src = file(pass.value)
+      }
+      el("#full").href = file("")
+      el("#role").textContent = cast[name]
+      for (const b of el("nav").children) b.setAttribute("aria-pressed", b.dataset.name === name)
+    }
+    Object.keys(cast).forEach((n, i) => {
+      const b = document.createElement("button")
+      b.dataset.name = n
+      b.textContent = String(i + 1).padStart(2, "0") + "　" + n
+      b.onclick = () => {
+        name = n
+        update()
+      }
+      el("nav").append(b)
+    })
+    const f = el("figure"),
+      range = el("input")
+    range.oninput = () => f.style.setProperty("--x", range.value + "%")
+    function move(e) {
+      const r = f.getBoundingClientRect()
+      range.value = (((e.clientX - r.left) / r.width) * 100 - 1) / 0.98
+      range.oninput()
+    }
+    f.onpointerdown = (e) => {
+      f.setPointerCapture(e.pointerId)
+      move(e)
+    }
+    f.onpointermove = (e) => {
+      if (f.hasPointerCapture(e.pointerId)) move(e)
+    }
+    update()
+  </script>
+</html>
